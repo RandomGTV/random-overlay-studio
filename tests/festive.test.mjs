@@ -1,0 +1,72 @@
+import {readFileSync} from 'node:fs';import {runInNewContext} from 'node:vm';import assert from 'node:assert/strict';import test from 'node:test';
+function harness(source, malabar) {
+  const draws = [], strokes = { n: 0 };
+  const ctx = new Proxy({ globalAlpha: 1 }, { get(t, k) {
+    if (k in t) return t[k];
+    if (k === 'drawImage') return (img, x, y, w, h) => draws.push({ x: x + w / 2, y: y + h / 2, a: t.globalAlpha, w });
+    if (k === 'stroke') return () => strokes.n++;
+    if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop() {} });
+    return () => {};
+  }, set(t, k, v) { t[k] = v; return true; } });
+  let canvasParent = null;
+  const makeCanvas = () => ({ width: 0, height: 0, setAttribute() {}, getContext: () => ctx, remove() { canvasParent = null; } });
+  const classes = new Set();
+  const qr = { getBoundingClientRect: () => ({ left: 1660, top: 150, width: 220, height: 220 }) };
+  const holder = { dataset: {}, classList: { contains: c => classes.has(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c), add: c => classes.add(c), remove: c => classes.delete(c) },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }),
+    querySelectorAll: q => q === '.support-qr' && malabar ? [qr] : [], append(c) { canvasParent = holder; } };
+  const bar = top => ({ offsetParent: {}, getBoundingClientRect: () => top ? { left: 0, top: 0, width: 1920, height: 88 } : { left: 0, top: 984, width: 1920, height: 96 } });
+  const body = { dataset: {}, append() { canvasParent = body; } };
+  let rafs = [], intervals = [], now = 0, wall = Date.parse('2026-12-10T12:00:00Z');
+  const document = {
+    documentElement: holder, body,
+    querySelector: q => q === '#stage' ? (malabar ? holder : null) : q === '#top' ? bar(true) : q === '#bottom' ? bar(false) : null,
+    querySelectorAll: q => holder.querySelectorAll(q),
+    createElement: () => makeCanvas(),
+  };
+  const css = { '--sx': '420px', '--sy': '100px', '--sw': '1200px', '--sh': '900px' };
+  const ctxGlobal = {
+    document, Math, Proxy, Set, Object,
+    window: { matchMedia: () => ({ matches: false }) }, matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({ getPropertyValue: k => css[k] || '' }),
+    performance: { now: () => now }, Date: class extends Date { static now() { return wall; } },
+    requestAnimationFrame: f => rafs.push(f), setInterval: f => intervals.push(f),
+    MutationObserver: class { observe() {} }, addEventListener() {}, innerWidth: 1920, innerHeight: 1080,
+  };
+  runInNewContext(source, ctxGlobal);
+  const sync = () => intervals.forEach(f => f());
+  const run = seconds => { for (let i = 0; i < seconds * 60; i++) { now += 1000 / 60; wall += 1000 / 60; const list = rafs; rafs = []; list.forEach(f => f(now)); } };
+  return { holder, body, classes, draws, strokes, sync, run, setWall: iso => { wall = Date.parse(iso); }, canvas: () => canvasParent };
+}
+
+function checkFestive(source) {
+  for (const malabar of [true, false]) {
+    const h = harness(source, malabar);
+    const root = h.holder;
+    assert.equal(h.canvas(), null, 'nothing is drawn outside festive dates');
+    root.dataset.festive = 'christmas'; h.sync(); h.run(20);
+    assert.ok(h.canvas(), 'Christmas adds the snow layer');
+    assert.ok(h.draws.length > 1000, 'snow falls');
+    if (malabar) {
+      assert.ok(!h.draws.some(d => d.a > 0 && d.x >= 1656 && d.x <= 1884 && d.y >= 146 && d.y <= 374), 'snow never covers the UPI QR');
+      assert.ok(h.draws.filter(d => d.x > 430 && d.x < 1610 && d.y > 110 && d.y < 990).every(d => d.a <= .3), 'snow stays faint over gameplay');
+      h.classes.add('no-motion'); h.sync();
+      assert.equal(h.canvas(), null, 'motion off removes the effects');
+      h.classes.delete('no-motion'); h.sync();
+      assert.ok(h.canvas(), 'motion on brings them back');
+    } else {
+      h.body.dataset.motion = 'none'; h.sync();
+      assert.equal(h.canvas(), null, 'motion off removes the effects');
+      delete h.body.dataset.motion; h.sync();
+    }
+    root.dataset.festive = 'newyear'; h.sync();
+    h.setWall('2027-01-01T10:00:00Z'); h.strokes.n = 0; h.run(30); const calm = h.strokes.n;
+    root.dataset.festive = 'normal'; h.sync(); root.dataset.festive = 'newyear';
+    h.setWall('2026-12-31T18:30:05Z'); h.sync(); h.strokes.n = 0; h.run(30); const finale = h.strokes.n;
+    assert.ok(calm > 0, 'New Year fireworks appear');
+    assert.ok(finale > calm * 2, 'midnight IST on 1 January plays a bigger finale');
+    root.dataset.festive = 'normal'; h.sync();
+    assert.equal(h.canvas(), null, 'the layer is removed when the season ends');
+  }
+}
+test('festive effects: snow, motion switch, New Year finale and cleanup',()=>checkFestive(readFileSync('festive.js','utf8')));
