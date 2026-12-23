@@ -1,5 +1,5 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{DEFAULT_CONFIG,validateConfig,normalizeRewardCampaigns,selectShowcase,MAX_FEED_AGE}from'../core.js';
+import{DEFAULT_CONFIG,validateConfig,normalizeRewardCampaigns,selectShowcase,MAX_REWARD_AGE}from'../core.js';
 const now=Date.parse('2030-01-01T12:00:00Z'),date=t=>new Date(t).toISOString(),cfg=patch=>validateConfig({...structuredClone(DEFAULT_CONFIG),...patch}),fresh=date(now);
 const profile={isLive:true,gameId:'42',gameName:'HITMAN',checkedAt:fresh};
 const drop={id:'d',name:'Drop',start:now-1,end:now+60000,gameId:'42',gameName:'HITMAN'};
@@ -29,7 +29,7 @@ test('current reward campaigns beat future Drops; upcoming Drops remain when no 
  assert.equal(selectShowcase([future],[],cfg({}),profile,fresh,fresh,now).cards[0].id,'d');
 });
 test('stale, expired, future and game-mismatched reward campaigns do not appear',()=>{
- assert.equal(selectShowcase([],rewards(),cfg({}),profile,fresh,date(now-MAX_FEED_AGE-1),now).kind,'branding');
+ assert.equal(selectShowcase([],rewards(),cfg({}),profile,fresh,date(now-MAX_REWARD_AGE-1),now).kind,'branding');
  for(const r of [{...rewards()[0],end:now},{...rewards()[0],start:now+1},{...rewards()[0],sitewide:false,gameId:'99',gameName:'Other'}])
   assert.equal(selectShowcase([],[r],cfg({}),profile,fresh,fresh,now).cards.length,0);
  const matching={...rewards()[0],sitewide:false,gameId:'42'};

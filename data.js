@@ -1,21 +1,25 @@
-import{DEFAULT_CONFIG,validateConfig,normalizeDrops,normalizeRewardCampaigns,parseProfile,freshAt,MAX_FEED_AGE}from'./core.js';
+import{DEFAULT_CONFIG,validateConfig,normalizeDrops,normalizeRewardCampaigns,parseProfile,freshAt,MAX_FEED_AGE,MAX_REWARD_AGE}from'./core.js';
 export async function getJson(url,maxBytes=8000000){const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(20000),credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status);const t=await r.text();if(t.length>maxBytes)throw Error('Response too large.');return JSON.parse(t);}
 async function publicFeed(file,route){
+ const maxAge=file==='rewards.json'?MAX_REWARD_AGE:MAX_FEED_AGE,tooOld='Feed is older than '+maxAge/3600000+' hours.';
+ // Accept the current {campaigns:[...]} format as well as the older plain list.
+ const list=body=>Array.isArray(body)?body:Array.isArray(body?.campaigns)?body.campaigns:Array.isArray(body?.data)?body.data:body;
  const key="random-overlay-feed:"+file;
- try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved&&Date.now()-saved.cachedAt>=0&&Date.now()-saved.cachedAt<300000&&freshAt(saved.payload.lastUpdatedAt,MAX_FEED_AGE)&&Array.isArray(saved.payload.data))return saved.payload;}catch{}
+ try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved&&Date.now()-saved.cachedAt>=0&&Date.now()-saved.cachedAt<300000&&freshAt(saved.payload.lastUpdatedAt,maxAge)&&Array.isArray(saved.payload.data))return saved.payload;}catch{}
  const keep=payload=>{if(!Array.isArray(payload.data))throw Error("Invalid campaign data.");try{localStorage.setItem(key,JSON.stringify({cachedAt:Date.now(),payload}));}catch{}return payload;};
  const errors=[];
  try{
   const commits=await getJson('https://api.github.com/repos/SunkwiBOT/twitch-drops-api/commits?path='+file+'&per_page=1'),c=commits[0];
   if(!/^[a-f0-9]{40}$/.test(c?.sha))throw Error('Invalid feed commit.');
   const date=c.commit?.committer?.date;
-  if(!freshAt(date,MAX_FEED_AGE))throw Error('Feed is older than two hours.');
-  return keep({lastUpdatedAt:date,data:await getJson('https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/'+c.sha+'/'+file),source:'SunkwiBOT public GitHub mirror'});
+  if(!freshAt(date,maxAge))throw Error(tooOld);
+  return keep({lastUpdatedAt:date,data:list(await getJson('https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/'+c.sha+'/'+file)),source:'SunkwiBOT public GitHub mirror'});
  }catch(e){errors.push(e.message);}
  try{
   const payload=await getJson('https://twitch-drops-api.sunkwi.com/v2/'+route);
-  if(!freshAt(payload.lastUpdatedAt,MAX_FEED_AGE))throw Error('Feed is older than two hours.');
-  return keep({...payload,source:'Sunkwi public API'});
+  const updated=payload.lastUpdatedAt||payload.refreshedAt;
+  if(!freshAt(updated,maxAge))throw Error(tooOld);
+  return keep({...payload,lastUpdatedAt:updated,data:list(payload.data||payload),source:'Sunkwi public API'});
  }catch(e){errors.push(e.message);}
  throw Error(errors.join(' / '));
 }
