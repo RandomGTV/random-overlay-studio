@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';import {runInNewContext} from 'node:vm';import assert from 'node:assert/strict';import test from 'node:test';
-function harness(source, malabar) {
+function harness(source, malabar, opts = {}) {
   const draws = [], strokes = { n: 0 };
   const ctx = new Proxy({ globalAlpha: 1 }, { get(t, k) {
     if (k in t) return t[k];
@@ -30,9 +30,9 @@ function harness(source, malabar) {
   const css = { '--sx': '420px', '--sy': '100px', '--sw': '1200px', '--sh': '900px' };
   const ctxGlobal = {
     document, Math, Proxy, Set, Object,
-    window: { matchMedia: () => ({ matches: false }) }, matchMedia: () => ({ matches: false }),
+    window: { matchMedia: () => ({ matches: !!opts.reduced }) }, matchMedia: () => ({ matches: !!opts.reduced }), location: { search: opts.search || '' },
     getComputedStyle: () => ({ getPropertyValue: k => css[k] || '' }),
-    performance: { now: () => now }, Date: class extends Date { static now() { return wall; } },
+    performance: { now: () => now }, URLSearchParams, Date: class extends Date { static now() { return wall; } },
     requestAnimationFrame: f => rafs.push(f), setInterval: f => intervals.push(f),
     MutationObserver: class { observe() {} }, addEventListener() {}, innerWidth: 1920, innerHeight: 1080,
   };
@@ -87,4 +87,15 @@ function checkFestive(source) {
     assert.equal(h.canvas(), null, 'the layer is removed when the season ends');
   }
 }
+function checkOsSetting(source) {
+  for (const malabar of [true, false]) {
+    const live = harness(source, malabar, { reduced: true });
+    live.holder.dataset.festive = 'christmas'; live.sync(); live.run(2);
+    assert.ok(live.canvas() && live.draws.length > 50, 'Windows "reduce animations" on the streaming PC does not hide the snow in OBS');
+    const preview = harness(source, malabar, { reduced: true, search: '?preview=1' });
+    preview.holder.dataset.festive = 'christmas'; preview.sync();
+    assert.equal(preview.canvas(), null, 'design previews still respect the OS setting');
+  }
+}
 test('festive effects: settling snow, QR kept clear, motion switch, New Year finale and cleanup',()=>checkFestive(readFileSync('festive.js','utf8')));
+test('the streaming PC\'s OS animation setting does not hide effects in OBS',()=>checkOsSetting(readFileSync('festive.js','utf8')));

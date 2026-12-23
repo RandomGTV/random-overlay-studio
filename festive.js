@@ -8,7 +8,10 @@
   const root = stage || document.documentElement;
   const twitch = !stage;
   const IST = 19800000;
-  const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // OBS is a broadcast surface: the streaming PC's Windows "reduce animations" setting must not switch the
+  // effects off for viewers. Only the overlay's own motion switch does; the OS setting counts in previews.
+  const preview = typeof location !== 'undefined' && new URLSearchParams(location.search || '').get('preview') === '1';
+  const reduced = () => preview && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const still = () => reduced() || (stage ? stage.classList.contains('no-motion') : document.body.dataset.motion === 'none');
   // Never draw over the payment QR, so it always scans.
   const AVOID = ['.support-qr'];
@@ -538,6 +541,7 @@
     if (want === season && (running || want === 'normal')) return;
     season = want;
     root.classList.toggle('fx-on', season !== 'normal');
+    root.classList.toggle('fx-still', still());
     if (season === 'normal') {
       running = false; canvas.remove(); return;
     }

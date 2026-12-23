@@ -75,7 +75,7 @@ html[data-festive] .footer-brand .pill{font-size:0}
 .pill .season-title .st-main{font-size:.86vw;white-space:nowrap;background:none;color:#fff6d4;filter:none;animation:none}
 .pill .season-title .st-sub{display:none}
 
-body[data-motion=none] .festive-layer *,.no-motion .festive-layer *,body[data-motion=none] .season-title *,.no-motion .season-title *{animation:none}
-@media(prefers-reduced-motion:reduce){.festive-layer *,.season-title *{animation:none}}
+/* Only the overlay's own motion switch stops these; the streaming PC's OS animation setting does not (see festive.js). */
+body[data-motion=none] .festive-layer *,.no-motion .festive-layer *,body[data-motion=none] .season-title *,.no-motion .season-title *,.fx-still .festive-layer *,.fx-still .season-title *{animation:none}
 /* Canvas layer for festive.js: snow at Christmas, fireworks at New Year. */
 .festive-fx{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:2}body>.festive-fx{position:fixed;width:100vw;height:100vh;z-index:20}
